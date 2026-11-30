@@ -15,7 +15,8 @@ const fingerprint='EF6E286DDA85EA2A4BA7DE684E2C6E8793298290';
 const base=`https://archive.torproject.org/tor-package-archive/torbrowser/${version}/`;
 const allTargets=[['darwin-arm64','macos-aarch64'],['darwin-x64','macos-x86_64'],['win32-x64','windows-x86_64']];
 export async function downloadTor({
- argv=process.argv,platform=process.platform,arch=process.arch,download,root:rootOverride
+ argv=process.argv,platform=process.platform,arch=process.arch,download,root:rootOverride,
+ loadKey=loadTorVerificationKey,browserFingerprint=fingerprint
 }={}){
 const selected=argv.find(value=>value.startsWith('--platform='))?.split('=')[1];
 const requested=argv.includes('--host')?`${platform}-${arch}`:({windows:'win32-x64','mac-arm64':'darwin-arm64','mac-intel':'darwin-x64'}[selected]);
@@ -26,8 +27,8 @@ if(!targets.length&&!sourcesOnly)throw new Error('No bundled Tor runtime is supp
 const root=rootOverride??path.join(ROOT,'vendor','tor');const downloads=path.join(root,'downloads');await fs.mkdir(downloads,{recursive:true});
 const run=promisify(execFile);
 const fetchRelease=download??(url=>downloadReleaseBytes(url,{onRetry:({attempt,hostname})=>console.log(`Retrying interrupted release download from ${hostname} (attempt ${attempt+1} of 3)…`)}));
-const key=await loadTorVerificationKey('torbrowser');
-if(key.getFingerprint().toUpperCase()!==fingerprint)throw new Error('Tor signing-key fingerprint does not match the published Tor Browser key.');
+const key=await loadKey('torbrowser');
+if(key.getFingerprint().toUpperCase()!==browserFingerprint)throw new Error('Tor signing-key fingerprint does not match the published Tor Browser key.');
 const checksumsBytes=await fetchRelease(base+'sha256sums-signed-build.txt');
 const checksumsSignature=await fetchRelease(base+'sha256sums-signed-build.txt.asc');
 async function verify(data,signature,verificationKey=key){const result=await openpgp.verify({message:await openpgp.createMessage({binary:data}),signature:await openpgp.readSignature({armoredSignature:new TextDecoder().decode(signature)}),verificationKeys:verificationKey});if(!result.signatures.length)throw new Error('No detached signature was found.');await result.signatures[0].verified;}

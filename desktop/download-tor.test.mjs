@@ -1,10 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {fileURLToPath} from 'node:url';
+import * as openpgp from 'openpgp';
 import {downloadTor} from './download-tor.mjs';
 
 const fixtures=new URL('./fixtures/tor/',import.meta.url);
@@ -15,31 +15,15 @@ const SUMS=BROWSER_BASE+'sha256sums-signed-build.txt';
 const WINDOWS_BUNDLE=BROWSER_BASE+'tor-expert-bundle-windows-x86_64-15.0.24.tar.gz';
 
 const WINDOWS_NAME='tor-expert-bundle-windows-x86_64-15.0.24.tar.gz';
-const SIGNATURE_FAILURE=/Signed digest did not match|Could not find signing key|No detached signature|Misformed/i;
 
-/** Official Windows expert bundle whose sha256 is in the signed checksum list. Not kept in Git. */
-async function officialWindowsBundle(checksums){
- const expected=new TextDecoder().decode(checksums).split(/\r?\n/).find(line=>line.endsWith(WINDOWS_NAME))?.split(/\s+/)[0];
- const candidates=[
-  fileURLToPath(new URL(`./vendor/tor/downloads/${WINDOWS_NAME}`,import.meta.url)),
-  path.join(os.tmpdir(),'asterloom-tor-fixtures',WINDOWS_NAME),
- ];
- let bytes;
- for(const file of candidates){
-  try{bytes=await readFile(file);break;}catch{}
- }
- if(!bytes){
-  const cache=candidates[1];
-  await mkdir(path.dirname(cache),{recursive:true});
-  const response=await fetch(WINDOWS_BUNDLE);
-  if(!response.ok)throw new Error(`Could not fetch official ${WINDOWS_NAME} (${response.status}) for the signature test.`);
-  bytes=Buffer.from(await response.arrayBuffer());
-  await writeFile(cache,bytes);
- }
- assert.equal(createHash('sha256').update(bytes).digest('hex'),expected);
- return bytes;
+async function throwawaySigner(){
+ const {privateKey,publicKey}=await openpgp.generateKey({type:'ecc',curve:'ed25519',userIDs:[{name:'Asterloom test key'}],format:'object'});
+ const sign=async data=>{
+  const armored=await openpgp.sign({message:await openpgp.createMessage({binary:data}),signingKeys:privateKey,detached:true,format:'armored'});
+  return new TextEncoder().encode(armored);
+ };
+ return {publicKey,fingerprint:publicKey.getFingerprint().toUpperCase(),sign};
 }
-
 
 function assertArchiveUrl(url){
  assert.match(url,/^https:\/\/archive\.torproject\.org\//);
@@ -125,19 +109,27 @@ test('windows expert-bundle download uses archive URLs and a bad hash fails befo
 
 test('a bundle with a valid sha256 but the wrong .asc signature is rejected',async()=>{
  const urls=[];
- const fixtures=await fixtureBytes();
- const archive=await officialWindowsBundle(fixtures.checksums);
+ const {publicKey,fingerprint,sign}=await throwawaySigner();
+ const archive=Buffer.from('synthetic-tor-expert-bundle');
+ const checksums=Buffer.from(`${createHash('sha256').update(archive).digest('hex')}  ${WINDOWS_NAME}\n`);
+ const checksumsSig=await sign(checksums);
+ const wrongAsc=await sign(checksums);
  await withRoot(async root=>{
   await assert.rejects(downloadTor({
    argv:['node','download-tor.mjs','--platform=windows'],
    root,
+   loadKey:async id=>{
+    if(id!=='torbrowser')throw new Error(`unexpected key ${id}`);
+    return publicKey;
+   },
+   browserFingerprint:fingerprint,
    download:mockDownload(urls,{
-    [SUMS]:fixtures.checksums,
-    [SUMS+'.asc']:fixtures.checksumsSig,
+    [SUMS]:checksums,
+    [SUMS+'.asc']:checksumsSig,
     [WINDOWS_BUNDLE]:archive,
-    [WINDOWS_BUNDLE+'.asc']:fixtures.checksumsSig,
+    [WINDOWS_BUNDLE+'.asc']:wrongAsc,
    }),
-  }),SIGNATURE_FAILURE);
+  }),/Signed digest did not match/);
  });
  assert.deepEqual(urls,[SUMS,SUMS+'.asc',WINDOWS_BUNDLE,WINDOWS_BUNDLE+'.asc']);
 });
@@ -156,7 +148,7 @@ test('a source checksum signed by the wrong key is rejected',async()=>{
     [SOURCE+'.sha256sum']:fixtures.sourceSum,
     [SOURCE+'.sha256sum.asc']:fixtures.checksumsSig,
    }),
-  }),SIGNATURE_FAILURE);
+  }),/Could not find signing key/);
  });
  assert.deepEqual(urls,[SUMS,SUMS+'.asc',SOURCE,SOURCE+'.sha256sum',SOURCE+'.sha256sum.asc']);
 });
