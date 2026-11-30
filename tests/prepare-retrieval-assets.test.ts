@@ -70,6 +70,7 @@ describe('prepare-retrieval-assets licenses',()=>{
   const lock=JSON.parse(await readFile(path.join(repo,'scripts/retrieval-assets.lock.json'),'utf8'));
   const pin=lock.licenses.find((file:{destination:string})=>file.destination==='LICENSE-ONNX-RUNTIME.txt');
   expect(pin.path).toBe('scripts/licenses/LICENSE-ONNX-RUNTIME.txt');
+  expect(pin.source).toBe('https://raw.githubusercontent.com/microsoft/onnxruntime/8d85527a010e294a26b274749f74294b2a32cec5/LICENSE');
   expect(pin.url).toBeUndefined();
   expect(committed.length).toBe(pin.size);
   expect(sha256(committed)).toBe(pin.sha256);
