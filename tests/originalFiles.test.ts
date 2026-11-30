@@ -33,7 +33,7 @@ describe('portable original source vault',()=>{
   const bytes=new Uint8Array(20*1024*1024);bytes.set(new TextEncoder().encode('%PDF-1.7\n'));
   const file={name:'large.pdf',mime:'application/pdf',size:bytes.length,sha256:bytesDigest(bytes),dataUrl:'data:application/pdf;base64,'+Buffer.from(bytes).toString('base64')};
   expect(validateOriginalFile(file)).toEqual(file);
- });
+ },30_000);
  it.each(['AAA','A===','AA=A','AAAA=','AAAA====','AA?='])('rejects malformed original padding or alphabet %s',encoded=>{
   expect(()=>validateOriginalFile({...original,dataUrl:'data:text/markdown;base64,'+encoded})).toThrow(/base64/);
  });

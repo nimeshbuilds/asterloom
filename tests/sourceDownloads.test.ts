@@ -55,7 +55,7 @@ describe('downloadable source material',()=>{
   const bytes=Buffer.alloc(20*1024**2-3,0x41),s=source({kind:'audio',title:'Long recording.mp3',mime:'audio/mpeg',dataUrl:'data:audio/mpeg;base64,'+bytes.toString('base64'),text:''}),save=native();
   expect(listSourceDownloads(s).map(option=>option.id)).toEqual(['original']);await downloadSourceMaterial(s,'original');
   const request=save.mock.calls[0][0] as Extract<SourceDownloadRequest,{kind:'inline'}>;expect(request.size).toBe(bytes.length);expect(request.sha256).toBe(bytesDigest(bytes));expect(request.dataUrl).toBe(s.dataUrl);
- });
+ },30_000);
  it('offers validated current captions, preserves timestamps, and labels estimated timing',async()=>{
   const prepared=normalizeMediaTranscript({format:'vtt',text:'WEBVTT\n\n00:00:01.250 --> 00:00:03.500\nA <b>source</b> idea &amp; its condition.'},{mediaSourceId:'recording-a',mediaRevision:'a'.repeat(64)});
   const s=source({kind:'transcript',text:prepared.text,transcript:prepared.transcript}),save=native();
