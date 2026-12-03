@@ -8,4 +8,10 @@ Portable offline scores are self-reported. Signatures or possession of a room ca
 
 Keep originals and notebook/progress backups. Browser storage can be cleared by the browser or user. Native saved state uses an isolated application data directory; game exports carry no creator state or credentials.
 
-Report security issues privately to the repository owner. No public submission endpoint is configured.
+Report vulnerabilities through the [central private report form](https://github.com/nimeshbuilds/.github/security/advisories/new) and name the affected repository (nimeshbuilds/asterloom). If the affected Nimesh Builds repository offers **Security → Report a vulnerability**, that private reporting channel may also be used.
+
+Please do not open a public issue for a suspected credential leak, authorization bypass, or exploitable vulnerability. Do not include exploit details, credentials, or private cluster data in a public issue or discussion. Only investigate systems you own or have permission to test.
+
+Include the affected commit or version, a sanitized reproduction, the potential impact, and any mitigation you have identified. Remove credentials, tokens, learner materials, and other private data before sending a report.
+
+Security fixes target the current default branch. Older snapshots and published releases do not have a separate maintenance commitment. No fixed response or resolution time is promised.
