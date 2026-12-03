@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import * as openpgp from 'openpgp';
 import {downloadTor} from './download-tor.mjs';
+import {verifySignature} from './verify-tor-signature.mjs';
 
 const fixtures=new URL('./fixtures/tor/',import.meta.url);
 const load=name=>readFile(new URL(name,fixtures));
@@ -108,29 +109,34 @@ test('windows expert-bundle download uses archive URLs and a bad hash fails befo
 });
 
 test('a bundle with a valid sha256 but the wrong .asc signature is rejected',async()=>{
- const urls=[];
- const {publicKey,fingerprint,sign}=await throwawaySigner();
+ const {publicKey,sign}=await throwawaySigner();
  const archive=Buffer.from('synthetic-tor-expert-bundle');
  const checksums=Buffer.from(`${createHash('sha256').update(archive).digest('hex')}  ${WINDOWS_NAME}\n`);
  const checksumsSig=await sign(checksums);
  const wrongAsc=await sign(checksums);
+ await verifySignature(checksums,checksumsSig,publicKey);
+ await assert.rejects(verifySignature(archive,wrongAsc,publicKey),/Signed digest did not match/);
+});
+
+test('downloadTor ignores a caller-supplied signing key and keeps the pinned Tor Browser key',async()=>{
+ const urls=[];
+ const fixtures=await fixtureBytes();
+ let injected=false;
  await withRoot(async root=>{
   await assert.rejects(downloadTor({
    argv:['node','download-tor.mjs','--platform=windows'],
    root,
-   loadKey:async id=>{
-    if(id!=='torbrowser')throw new Error(`unexpected key ${id}`);
-    return publicKey;
-   },
-   browserFingerprint:fingerprint,
+   loadKey:async()=>{injected=true;throw new Error('injected key must not be used');},
+   browserFingerprint:'00'.repeat(20),
    download:mockDownload(urls,{
-    [SUMS]:checksums,
-    [SUMS+'.asc']:checksumsSig,
-    [WINDOWS_BUNDLE]:archive,
-    [WINDOWS_BUNDLE+'.asc']:wrongAsc,
+    [SUMS]:fixtures.checksums,
+    [SUMS+'.asc']:fixtures.checksumsSig,
+    [WINDOWS_BUNDLE]:Buffer.from('tampered-expert-bundle'),
+    [WINDOWS_BUNDLE+'.asc']:fixtures.checksumsSig,
    }),
-  }),/Signed digest did not match/);
+  }),/Checksum mismatch for tor-expert-bundle-windows-x86_64-15\.0\.24\.tar\.gz/);
  });
+ assert.equal(injected,false);
  assert.deepEqual(urls,[SUMS,SUMS+'.asc',WINDOWS_BUNDLE,WINDOWS_BUNDLE+'.asc']);
 });
 
